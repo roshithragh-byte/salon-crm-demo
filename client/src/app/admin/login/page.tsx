@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { AlertCircle, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, Loader2, ArrowLeft } from "lucide-react";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
@@ -27,71 +26,102 @@ export default function AdminLogin() {
       });
 
       if (res?.error) {
-        setError("Invalid email or password");
+        setError("Invalid email or password. Please check your credentials.");
       } else {
         router.push("/admin/dashboard");
         router.refresh();
       }
     } catch {
-      setError("An unexpected error occurred");
+      setError("An unexpected error occurred while signing in.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg)] text-[var(--color-text)] p-4">
-      <div className="w-full max-w-md bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-8 shadow-2xl">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#c4beae] text-[#252628] p-6 selection:bg-[#252628] selection:text-white">
+      <div className="w-full max-w-md bg-white border border-[#252628] p-8 sm:p-10 shadow-lg">
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-serif font-bold text-[var(--color-primary)]">Salon Admin</h1>
-          <p className="text-slate-500 mt-2">Authorized personnel only</p>
+          <p className="font-sans-label text-[10px] text-[#46443f] mb-2">
+            Naturals Unisex Salon • Kottakkal
+          </p>
+          <h1 className="font-serif-editorial text-4xl text-[#252628]">Admin Console</h1>
+          <div className="hairline-dark max-w-[140px] mx-auto my-4" />
+          <p className="font-serif-editorial text-base text-[#46443f]">
+            Authorized salon management &amp; staff only
+          </p>
         </div>
 
         {error && (
-          <div className="bg-red-500/10 text-red-400 p-4 rounded-lg flex items-center gap-3 mb-6 border border-red-500/20">
-            <AlertCircle className="w-5 h-5 flex-shrink-0" />
-            <p className="text-sm">{error}</p>
+          <div className="bg-[#f4e6e6] text-[#7a2929] p-3.5 border border-[#7a2929]/40 flex items-center gap-3 mb-6 text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <p className="font-sans">{error}</p>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-300">Email Address</label>
-            <Input
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label
+              htmlFor="admin-email"
+              className="block font-sans-label text-[10px] font-semibold text-[#252628] mb-1.5"
+            >
+              Email Address
+            </label>
+            <input
+              id="admin-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@salondebea.com"
               required
-              className="bg-black/50 border-slate-800"
               disabled={isLoading}
+              className="w-full bg-[#f7f5f0] border border-[#252628]/50 px-3.5 py-2.5 font-serif-editorial text-lg text-[#252628] focus:outline-none focus:border-[#252628] disabled:opacity-60"
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-300">Password</label>
-            <Input
+          <div>
+            <label
+              htmlFor="admin-password"
+              className="block font-sans-label text-[10px] font-semibold text-[#252628] mb-1.5"
+            >
+              Password
+            </label>
+            <input
+              id="admin-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="bg-black/50 border-slate-800"
               disabled={isLoading}
+              className="w-full bg-[#f7f5f0] border border-[#252628]/50 px-3.5 py-2.5 font-serif-editorial text-lg text-[#252628] focus:outline-none focus:border-[#252628] disabled:opacity-60"
             />
           </div>
 
-          <Button 
-            type="submit" 
-            className="w-full h-12 bg-[var(--color-primary)] text-black hover:bg-[var(--color-primary-light)] transition-colors"
+          <button
+            type="submit"
             disabled={isLoading}
+            className="w-full py-3.5 bg-[#252628] text-white font-sans-label text-[11px] font-semibold hover:opacity-90 transition disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
           >
             {isLoading ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Verifying...</span>
+              </>
             ) : (
-              "Sign In"
+              "Sign In to CRM"
             )}
-          </Button>
+          </button>
         </form>
+
+        <div className="mt-8 pt-5 border-t border-[#252628]/20 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 font-sans-label text-[10px] text-[#46443f] hover:text-[#252628] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Return to Salon Website</span>
+          </Link>
+        </div>
       </div>
     </div>
   );

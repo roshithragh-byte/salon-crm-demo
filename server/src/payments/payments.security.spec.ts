@@ -245,7 +245,7 @@ describe('Phase 2 — P0 Payment Security & Transaction Integrity Matrix', () =>
       customerEmail: 'aarav@example.com',
       serviceId: 'svc-haircut-uuid',
       stylistId: 'staff-1-uuid',
-      startsAt: '2026-10-15T10:00:00.000Z',
+      startsAt: '2027-10-15T10:00:00.000Z',
       notes: 'Standard cut',
     };
 
@@ -317,8 +317,8 @@ describe('Phase 2 — P0 Payment Security & Transaction Integrity Matrix', () =>
       // Mock existing overlapping appointment in database
       mockPrisma.client.appointment.findFirst.mockResolvedValue({
         id: 'appt-existing-conflict',
-        startsAt: new Date('2026-10-15T10:00:00.000Z'),
-        endsAt: new Date('2026-10-15T11:00:00.000Z'),
+        startsAt: new Date('2027-10-15T10:00:00.000Z'),
+        endsAt: new Date('2027-10-15T11:00:00.000Z'),
         status: 'CONFIRMED',
       });
 
@@ -334,7 +334,7 @@ describe('Phase 2 — P0 Payment Security & Transaction Integrity Matrix', () =>
         id: 'appt-new-1',
         status: 'PENDING',
         startsAt: new Date(validBookingBody.startsAt),
-        endsAt: new Date('2026-10-15T11:00:00.000Z'),
+        endsAt: new Date('2027-10-15T11:00:00.000Z'),
       });
 
       const result = await bookingsService.createBooking('hq', validBookingBody);

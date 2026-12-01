@@ -1,15 +1,17 @@
-import { Controller, Get, Param, Post, Body, BadRequestException, HttpCode, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Patch, Body, BadRequestException, NotFoundException, HttpCode, UseGuards, Optional } from '@nestjs/common';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma/prisma.service';
 import { JwtAuthGuard } from './auth/jwt.auth.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { Roles } from './auth/roles.decorator';
+import { GoogleCalendarService } from './calendar/google-calendar.service';
 
 @Controller()
 export class AppController {
   constructor(
     private readonly appService: AppService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly googleCalendar?: GoogleCalendarService,
   ) {}
 
 
@@ -40,6 +42,162 @@ export class AppController {
       select: { id: true, name: true, durationMinutes: true, basePrice: true, offerPrice: true },
     });
     return { data: services };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'OWNER')
+  @Get('salons/:salonId/services/admin')
+  async getAdminServices(@Param('salonId') salonId: string) {
+    const actualSalonId = await this.resolveSalonId(salonId);
+    if (!actualSalonId) return { data: [] };
+    const [services, categories] = await Promise.all([
+      this.prisma.service.findMany({
+        where: { salonId: actualSalonId },
+        include: { category: { select: { id: true, name: true } } },
+        orderBy: [{ isActive: 'desc' }, { displayOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.serviceCategory.findMany({
+        where: { salonId: actualSalonId },
+        orderBy: { displayOrder: 'asc' },
+        select: { id: true, name: true, slug: true },
+      }),
+    ]);
+    return { data: services, categories };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'OWNER')
+  @Post('salons/:salonId/services')
+  async createService(@Param('salonId') salonId: string, @Body() body: any) {
+    const actualSalonId = await this.resolveSalonId(salonId);
+    if (!actualSalonId) throw new NotFoundException('Salon not found');
+
+    const name = String(body.name || '').trim();
+    const durationMinutes = Number(body.durationMinutes);
+    const basePrice = Number(body.basePrice);
+    const offerPrice = body.offerPrice !== undefined && body.offerPrice !== null && body.offerPrice !== ''
+      ? Number(body.offerPrice)
+      : null;
+
+    if (!name) throw new BadRequestException('name is required');
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 480) {
+      throw new BadRequestException('durationMinutes must be an integer between 5 and 480');
+    }
+    if (isNaN(basePrice) || basePrice < 0) {
+      throw new BadRequestException('basePrice must be a valid positive number');
+    }
+
+    let categoryId = body.categoryId;
+    if (!categoryId) {
+      let defaultCat = await this.prisma.serviceCategory.findFirst({ where: { salonId: actualSalonId } });
+      if (!defaultCat) {
+        defaultCat = await this.prisma.serviceCategory.create({
+          data: { salonId: actualSalonId, name: 'Signature Rituals', slug: 'signature-rituals' },
+        });
+      }
+      categoryId = defaultCat.id;
+    }
+
+    const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'service';
+    const slug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const svc = await tx.service.create({
+        data: {
+          salonId: actualSalonId,
+          categoryId,
+          name,
+          slug,
+          description: body.description?.trim() || null,
+          durationMinutes,
+          basePrice,
+          offerPrice,
+          isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
+        },
+        include: { category: { select: { id: true, name: true } } },
+      });
+
+      // Automatically assign active staff so new treatments are immediately bookable
+      const activeStaff = await tx.salonMember.findMany({
+        where: { salonId: actualSalonId, isActive: true },
+        select: { id: true },
+      });
+      if (activeStaff.length > 0) {
+        await tx.staffService.createMany({
+          data: activeStaff.map((st) => ({ staffMemberId: st.id, serviceId: svc.id })),
+          skipDuplicates: true,
+        });
+      }
+      return svc;
+    });
+
+    return { data: created };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'OWNER')
+  @Patch('salons/:salonId/services/:serviceId')
+  async updateService(
+    @Param('salonId') salonId: string,
+    @Param('serviceId') serviceId: string,
+    @Body() body: any,
+  ) {
+    const actualSalonId = await this.resolveSalonId(salonId);
+    if (!actualSalonId) throw new NotFoundException('Salon not found');
+
+    const existing = await this.prisma.service.findFirst({
+      where: { id: serviceId, salonId: actualSalonId },
+    });
+    if (!existing) throw new NotFoundException('Service not found');
+
+    const updateData: any = {};
+    if (body.name !== undefined) {
+      const name = String(body.name).trim();
+      if (!name) throw new BadRequestException('name cannot be empty');
+      updateData.name = name;
+    }
+    if (body.description !== undefined) updateData.description = body.description?.trim() || null;
+    if (body.durationMinutes !== undefined) {
+      const d = Number(body.durationMinutes);
+      if (!Number.isInteger(d) || d < 5 || d > 480) {
+        throw new BadRequestException('durationMinutes must be an integer between 5 and 480');
+      }
+      updateData.durationMinutes = d;
+    }
+    if (body.basePrice !== undefined) {
+      const p = Number(body.basePrice);
+      if (isNaN(p) || p < 0) throw new BadRequestException('basePrice must be a valid positive number');
+      updateData.basePrice = p;
+    }
+    if (body.offerPrice !== undefined) {
+      updateData.offerPrice = body.offerPrice === null || body.offerPrice === '' ? null : Number(body.offerPrice);
+    }
+    if (body.isActive !== undefined) updateData.isActive = Boolean(body.isActive);
+    if (body.categoryId !== undefined && body.categoryId) updateData.categoryId = body.categoryId;
+
+    const updated = await this.prisma.service.update({
+      where: { id: serviceId },
+      data: updateData,
+      include: { category: { select: { id: true, name: true } } },
+    });
+
+    return { data: updated };
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'OWNER', 'STAFF', 'STYLIST')
+  @Get('admin/calendar/status')
+  getCalendarStatus() {
+    return {
+      data: this.googleCalendar?.getStatus() ?? {
+        configured: false,
+        authorized: false,
+        healthy: false,
+        mode: null,
+        calendarId: 'primary',
+        lastError: null,
+      },
+    };
   }
 
   @Get('salons/:salonId/staff')

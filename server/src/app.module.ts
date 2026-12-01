@@ -17,11 +17,13 @@ import { MeModule } from './me/me.module';
 import { StaffModule } from './staff/staff.module';
 import { TypeSafeModule } from './typesafe/typesafe.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { CalendarModule } from './calendar/calendar.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    CalendarModule,
     AvailabilityModule,
     BookingsModule,
     PaymentsModule,

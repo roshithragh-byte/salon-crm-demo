@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { GoogleCalendarService } from '../calendar/google-calendar.service';
 
 type Slot = {
   starts_at: string;
@@ -55,7 +56,10 @@ function dayOfWeekInTz(y: number, month: number, d: number, tzOffsetMin: number)
 
 @Injectable()
 export class AvailabilityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly googleCalendar?: GoogleCalendarService,
+  ) {}
 
   async calculateAvailability(
     salonId: string,
@@ -150,6 +154,12 @@ export class AvailabilityService {
       },
     });
 
+    // Cross-check Google Calendar busy windows (only when single shared calendar is authorized and no per-staff override)
+    const calendarBusy =
+      !stylistId && this.googleCalendar?.isAuthorized()
+        ? await this.googleCalendar.getBusyWindows(dateStr, tz)
+        : [];
+
     const now = new Date();
     const intervalMinutes = 30;
     const availableSlots: Slot[] = [];
@@ -186,7 +196,13 @@ export class AvailabilityService {
           return currentSlotStart < appt.endsAt && slotEnd > appt.startsAt;
         });
 
-        if (!hasTimeOffConflict && !hasApptConflict) {
+        const hasCalendarConflict = calendarBusy.some((busy) => {
+          const bStart = new Date(busy.start);
+          const bEnd = new Date(busy.end);
+          return currentSlotStart < bEnd && slotEnd > bStart;
+        });
+
+        if (!hasTimeOffConflict && !hasApptConflict && !hasCalendarConflict) {
           availableSlots.push({
             starts_at: currentSlotStart.toISOString(),
             ends_at: slotEnd.toISOString(),

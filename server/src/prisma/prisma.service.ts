@@ -26,6 +26,32 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleInit() {
     await this.$connect();
+    await this.ensureAppointmentColumns();
+  }
+
+  /**
+   * Safe idempotent DDL ensure so Railway deployments pick up new Appointment
+   * tracking columns even when migrations aren't executed as a separate release command.
+   */
+  private async ensureAppointmentColumns() {
+    try {
+      await this.$executeRawUnsafe(`
+        ALTER TABLE "Appointment"
+          ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'WEB',
+          ADD COLUMN IF NOT EXISTS "googleCalendarEventId" TEXT,
+          ADD COLUMN IF NOT EXISTS "googleCalendarEventLink" TEXT;
+      `);
+      await this.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "Appointment_salonId_startsAt_status_idx"
+          ON "Appointment"("salonId", "startsAt", "status");
+      `);
+      await this.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "Appointment_salonId_customerPhone_startsAt_idx"
+          ON "Appointment"("salonId", "customerPhone", "startsAt");
+      `);
+    } catch (err: any) {
+      console.warn('Startup Appointment DDL check skipped/handled:', err?.message || err);
+    }
   }
 
   async onModuleDestroy() {

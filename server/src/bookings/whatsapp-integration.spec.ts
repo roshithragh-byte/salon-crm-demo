@@ -12,7 +12,7 @@ describe('WhatsApp integration — bookings & busy', () => {
   const salon = { id: 'salon-1', slug: 'jaspers' };
   const svc = { id: 'svc-1', salonId: 'salon-1', durationMinutes: 60, basePrice: 500, name: 'Haircut' };
   const base = {
-    serviceId: 'svc-1', stylistId: 'staff-1', startsAt: '2026-12-01T05:00:00.000Z',
+    serviceId: 'svc-1', stylistId: 'staff-1', startsAt: '2027-12-01T05:00:00.000Z',
     customerName: 'Asha Rao', customerPhone: '+919999999999',
   };
 
@@ -47,12 +47,12 @@ describe('WhatsApp integration — bookings & busy', () => {
     it('no source: PENDING, service duration, no key needed', async () => {
       const res: any = await controller.createBooking('salon-1', { ...base }, undefined as any);
       expect(res.data.status).toBe('PENDING');
-      expect(res.data.endsAt.toISOString()).toBe('2026-12-01T06:00:00.000Z');
+      expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:00:00.000Z');
     });
     it("source 'WEB' behaves the same and ignores durationMinutes", async () => {
       const res: any = await controller.createBooking('salon-1', { ...base, source: 'WEB', durationMinutes: 15 }, undefined as any);
       expect(res.data.status).toBe('PENDING');
-      expect(res.data.endsAt.toISOString()).toBe('2026-12-01T06:00:00.000Z');
+      expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:00:00.000Z');
     });
     it('idempotent replay still returns existing', async () => {
       const existing = { id: 'x', salonId: 'salon-1', serviceId: 'svc-1', customerPhone: base.customerPhone, startsAt: new Date(base.startsAt) };
@@ -83,11 +83,11 @@ describe('WhatsApp integration — bookings & busy', () => {
     it('valid key: CONFIRMED, default service duration', async () => {
       const res: any = await controller.createBooking('salon-1', wa, undefined as any, KEY);
       expect(res.data.status).toBe('CONFIRMED');
-      expect(res.data.endsAt.toISOString()).toBe('2026-12-01T06:00:00.000Z');
+      expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:00:00.000Z');
     });
     it('valid key + durationMinutes overrides endsAt', async () => {
       const res: any = await controller.createBooking('salon-1', { ...wa, durationMinutes: 90 }, undefined as any, KEY);
-      expect(res.data.endsAt.toISOString()).toBe('2026-12-01T06:30:00.000Z');
+      expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:30:00.000Z');
     });
     it.each([4, 481, 30.5, '60'])('rejects invalid durationMinutes %p', async (d) => {
       await expect(controller.createBooking('salon-1', { ...wa, durationMinutes: d }, undefined as any, KEY)).rejects.toThrow(BadRequestException);

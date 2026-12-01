@@ -253,6 +253,16 @@ export class ApiClient {
     return this.request<T>(endpoint, { ...options, method: 'POST', body: requestBody }, requiresAuth);
   }
 
+  static async put<T>(endpoint: string, body: unknown, requiresAuth = false, options?: RequestOptions) {
+    let requestBody: BodyInit | null = null;
+    if (body instanceof FormData) {
+      requestBody = body;
+    } else {
+      requestBody = JSON.stringify(body);
+    }
+    return this.request<T>(endpoint, { ...options, method: 'PUT', body: requestBody }, requiresAuth);
+  }
+
   static async patch<T>(endpoint: string, body: unknown, requiresAuth = false, options?: RequestOptions) {
     let requestBody: BodyInit | null = null;
     if (body instanceof FormData) {

@@ -4,11 +4,17 @@ import { ProfileForm } from "@/components/ProfileForm";
 
 export default function AdminProfilePage() {
   return (
-    <div className="p-6">
-      <div className="max-w-3xl mx-auto">
-        <h1 className="text-3xl font-serif font-bold text-slate-800 mb-8">My Profile</h1>
-        <ProfileForm />
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div className="pb-6 border-b border-[#252628]/35">
+        <p className="font-sans-label text-[10px] text-[#46443f] mb-1">
+          Account &amp; Preferences
+        </p>
+        <h1 className="font-serif-editorial text-4xl text-[#252628]">My Profile</h1>
+        <p className="font-serif-editorial text-lg text-[#46443f] mt-1">
+          Manage your signed-in administrator details and contact number.
+        </p>
       </div>
+      <ProfileForm />
     </div>
   );
 }
