@@ -74,5 +74,12 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "allowScripts": {
+    "argon2@0.45.1": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.0": true,
+    "@nestjs/core@10.4.22": true,
+    "@prisma/engines@7.10.0": true
   }
 }
