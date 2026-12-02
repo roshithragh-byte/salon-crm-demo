@@ -10,7 +10,17 @@ export const metadata = {
   description: "Schedule your hair couture, bridal styling, or skincare appointment at Naturals Unisex Salon Kottakkal.",
 };
 
-export default async function AppointmentsPage() {
+export default async function AppointmentsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ serviceId?: string }>;
+}) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const initialServiceId =
+    typeof resolvedSearchParams?.serviceId === "string"
+      ? resolvedSearchParams.serviceId
+      : undefined;
+
   let services: Service[] = [];
   let staff: Staff[] = [];
 
@@ -68,7 +78,11 @@ export default async function AppointmentsPage() {
 
         {/* Editorial Booking Card */}
         <div className="bg-[#c4beae] border border-[#252628] p-6 sm:p-8 md:p-12 shadow-md">
-          <BookingForm initialServices={services} initialStaff={staff} />
+          <BookingForm
+            initialServices={services}
+            initialStaff={staff}
+            initialServiceId={initialServiceId}
+          />
         </div>
 
         {/* Alternative contact */}

@@ -37,6 +37,8 @@ export interface Service {
   id: string;
   name: string;
   durationMinutes: number | null;
+  basePrice?: number | null;
+  offerPrice?: number | null;
 }
 
 export interface Staff {
@@ -47,13 +49,28 @@ export interface Staff {
 export interface BookingFormProps {
   initialServices?: Service[];
   initialStaff?: Staff[];
+  initialServiceId?: string;
 }
 
-export function BookingForm({ initialServices = [], initialStaff = [] }: BookingFormProps = {}) {
+export function BookingForm({
+  initialServices = [],
+  initialStaff = [],
+  initialServiceId,
+}: BookingFormProps = {}) {
   const router = useRouter();
-  const { register, handleSubmit, control, watch, reset, getValues } = useForm<BookingFormData>({
-    defaultValues: { staffId: "any", consent: true }
-  });
+  const matchedInitialServiceId =
+    initialServiceId && initialServices.some((s) => s.id === initialServiceId)
+      ? initialServiceId
+      : "";
+  const { register, handleSubmit, control, watch, reset, getValues, setValue } =
+    useForm<BookingFormData>({
+      defaultValues: {
+        staffId: "any",
+        consent: true,
+        serviceId: matchedInitialServiceId,
+        startsAt: "",
+      },
+    });
 
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<{
@@ -339,11 +356,17 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {services.map((s: Service) => {
               const isSelected = watchedServiceId === s.id;
+              const activePrice = s.offerPrice ?? s.basePrice;
               return (
-                <div
+                <button
+                  type="button"
                   key={s.id}
-                  onClick={() => control._fields.serviceId?._f && control.register("serviceId").onChange({ target: { value: s.id } })}
-                  className={`p-5 border cursor-pointer transition-all duration-200 flex justify-between items-center ${
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setValue("serviceId", s.id, { shouldDirty: true, shouldValidate: true });
+                    setValue("startsAt", "");
+                  }}
+                  className={`p-5 border cursor-pointer transition-all duration-200 flex justify-between items-center text-left w-full ${
                     isSelected
                       ? "bg-[#252628] text-white border-[#252628] shadow-sm"
                       : "bg-white/80 border-[#252628]/40 hover:border-[#252628] hover:bg-white text-[#252628]"
@@ -352,15 +375,16 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
                   <div className="pr-4">
                     <h4 className="font-serif-editorial text-xl font-medium mb-1">{s.name}</h4>
                     <p className={`font-serif-editorial text-sm ${isSelected ? "text-white/80" : "text-[#46443f]"}`}>
+                      {typeof activePrice === "number" ? `₹${activePrice.toLocaleString("en-IN")} · ` : ""}
                       {s.durationMinutes ? `${s.durationMinutes} mins` : "Approx 45 mins"}
                     </p>
                   </div>
-                  <span className={`font-sans-label text-[10px] font-semibold px-2.5 py-1 border ${
+                  <span className={`font-sans-label text-[10px] font-semibold px-2.5 py-1 border shrink-0 ${
                     isSelected ? "border-white/50 text-white" : "border-[#252628]/40 text-[#252628]"
                   }`}>
-                    Select
+                    {isSelected ? "Selected" : "Select"}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -419,7 +443,10 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
                     className="flex w-full border border-[#252628]/60 bg-white/90 h-12 px-4 font-serif-editorial text-lg text-[#252628] focus:outline-none focus:border-[#252628]" 
                     value={field.value || ""} 
                     min={new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} 
-                    onChange={(evt) => field.onChange(evt.target.value)} 
+                    onChange={(evt) => {
+                      field.onChange(evt.target.value);
+                      setValue("startsAt", "");
+                    }} 
                   />
                 )}
               />
@@ -481,7 +508,12 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
                           <button
                             type="button"
                             key={slot.starts_at}
-                            onClick={() => control._fields.startsAt?._f && control.register("startsAt").onChange({ target: { value: slot.starts_at } })}
+                            onClick={() =>
+                              setValue("startsAt", slot.starts_at, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              })
+                            }
                             className={`py-2 px-2 text-xs font-serif-editorial font-medium border transition-all text-center ${
                               isSelected
                                 ? "bg-[#252628] text-white border-[#252628] font-bold"
@@ -510,7 +542,12 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
                           <button
                             type="button"
                             key={slot.starts_at}
-                            onClick={() => control._fields.startsAt?._f && control.register("startsAt").onChange({ target: { value: slot.starts_at } })}
+                            onClick={() =>
+                              setValue("startsAt", slot.starts_at, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              })
+                            }
                             className={`py-2 px-2 text-xs font-serif-editorial font-medium border transition-all text-center ${
                               isSelected
                                 ? "bg-[#252628] text-white border-[#252628] font-bold"
@@ -539,7 +576,12 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
                           <button
                             type="button"
                             key={slot.starts_at}
-                            onClick={() => control._fields.startsAt?._f && control.register("startsAt").onChange({ target: { value: slot.starts_at } })}
+                            onClick={() =>
+                              setValue("startsAt", slot.starts_at, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              })
+                            }
                             className={`py-2 px-2 text-xs font-serif-editorial font-medium border transition-all text-center ${
                               isSelected
                                 ? "bg-[#252628] text-white border-[#252628] font-bold"
@@ -671,7 +713,12 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
           <div className="bg-white/90 border border-[#252628] p-6 md:p-8 space-y-4 font-serif-editorial text-base">
             <div className="flex justify-between items-center border-b border-[#252628]/20 pb-3">
               <span className="font-sans-label text-[10px] text-[#46443f]">Ritual</span>
-              <span className="font-semibold text-lg text-[#252628]">{selectedService?.name || "Selected Service"}</span>
+              <span className="font-semibold text-lg text-[#252628]">
+                {selectedService?.name || "Selected Service"}
+                {selectedService && typeof (selectedService.offerPrice ?? selectedService.basePrice) === "number"
+                  ? ` (₹${(selectedService.offerPrice ?? selectedService.basePrice)!.toLocaleString("en-IN")})`
+                  : ""}
+              </span>
             </div>
             <div className="flex justify-between items-center border-b border-[#252628]/20 pb-3">
               <span className="font-sans-label text-[10px] text-[#46443f]">Date</span>
