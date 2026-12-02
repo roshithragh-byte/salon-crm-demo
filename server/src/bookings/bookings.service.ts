@@ -63,7 +63,7 @@ export class BookingsService {
 
   private async acquireTransactionLock(tx: any, lockKey: string): Promise<void> {
     if (typeof tx?.$queryRaw === 'function') {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
     }
   }
 

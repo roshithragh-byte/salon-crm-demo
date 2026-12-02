@@ -43,13 +43,15 @@ async function bootstrap() {
 
     res.on('finish', () => {
       const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
-      logger.info({
-        requestId,
-        method: req.method,
-        path: cleanPath,
-        statusCode: res.statusCode,
-        durationMs: Date.now() - startMs,
-      });
+      logger.info(
+        JSON.stringify({
+          requestId,
+          method: req.method,
+          path: cleanPath,
+          statusCode: res.statusCode,
+          durationMs: Date.now() - startMs,
+        }),
+      );
     });
 
     next();
@@ -57,11 +59,13 @@ async function bootstrap() {
 
   app.use((err, req, res, next) => {
     const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
-    logger.error({
-      requestId: res.locals?.requestId,
-      path: cleanPath,
-      message: err?.message || 'Unhandled error',
-    });
+    logger.error(
+      JSON.stringify({
+        requestId: res.locals?.requestId,
+        path: cleanPath,
+        message: err?.message || 'Unhandled error',
+      }),
+    );
     next(err);
   });
 
