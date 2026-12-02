@@ -462,7 +462,13 @@ export function BookingForm({
                 render={({ field }) => (
                   <Select onValueChange={field.onChange} value={field.value}>
                     <SelectTrigger className="h-12 bg-white/90 border-[#252628]/60 rounded-none text-base font-serif-editorial">
-                      <SelectValue placeholder="Any Master Stylist" />
+                      <SelectValue>
+                        {(val: string | null) =>
+                          !val || val === "any"
+                            ? "Any Available Stylist (Fastest)"
+                            : staff.find((s) => s.id === val)?.name || "Any Available Stylist (Fastest)"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="any">Any Available Stylist (Fastest)</SelectItem>
@@ -499,7 +505,7 @@ export function BookingForm({
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 font-sans-label text-[10px] font-semibold text-[#46443f]">
                       <Sun className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Morning (10:00 AM – 1:00 PM)</span>
+                      <span>Morning (Until 1:00 PM)</span>
                     </div>
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
                       {groupedSlots.morning.map(slot => {
