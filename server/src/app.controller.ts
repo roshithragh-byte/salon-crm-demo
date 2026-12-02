@@ -1,4 +1,19 @@
-import { Controller, Get, Param, Post, Patch, Body, BadRequestException, NotFoundException, HttpCode, UseGuards, Optional } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Post,
+  Patch,
+  Body,
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+  ServiceUnavailableException,
+  HttpCode,
+  UseGuards,
+  Optional,
+} from '@nestjs/common';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { PrismaService } from './prisma/prisma.service';
 import { JwtAuthGuard } from './auth/jwt.auth.guard';
@@ -27,9 +42,15 @@ export class AppController {
     return salon?.id ?? null;
   }
 
+  @SkipThrottle()
   @Get('health')
-  getHealth(): { status: string } {
-    return this.appService.getHealth();
+  async getHealth(): Promise<{ status: string; database: string }> {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return { ...this.appService.getHealth(), database: 'connected' };
+    } catch {
+      throw new ServiceUnavailableException('Database unreachable');
+    }
   }
 
   @Get('salons/:salonId/services')
@@ -211,6 +232,7 @@ export class AppController {
     return { data: members.map(m => ({ id: m.id, name: `${m.user.firstName} ${m.user.lastName}`.trim() })) };
   }
 
+  @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @Post('subscribe')
   @HttpCode(200)
   async subscribe(@Body() body: { email: string }) {
@@ -287,6 +309,12 @@ export class AppController {
   @Post('admin/reset-database')
   @HttpCode(200)
   async resetDatabaseData() {
+    if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DB_RESET !== 'true') {
+      throw new ForbiddenException(
+        'Database reset endpoint is disabled in production and requires ALLOW_DB_RESET=true in non-production environments.',
+      );
+    }
+
     return await this.prisma.$transaction(async (tx) => {
       // Delete transactional tables in foreign-key dependency order
       const deletedPayments = await tx.payment.deleteMany({});

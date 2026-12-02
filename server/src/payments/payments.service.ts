@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   BadRequestException,
   ForbiddenException,
+  NotImplementedException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -26,6 +27,12 @@ export class PaymentsService {
   ) {}
 
   async createPaymentOrder(salonId: string, bookingId: string, idempotencyKey?: string) {
+    if (process.env.ENABLE_MOCK_PAYMENTS !== 'true') {
+      throw new NotImplementedException(
+        'Online payment orders are disabled in Pay-at-Salon mode.',
+      );
+    }
+
     // 1. Resolve Salon
     const salon = await this.prisma.client.salon.findFirst({
       where: { OR: [{ id: salonId }, { slug: salonId }] },

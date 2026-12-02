@@ -72,7 +72,7 @@ export default function AdminLogin() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@salondebea.com"
+              placeholder="manager@naturalskottakkal.com"
               required
               disabled={isLoading}
               className="w-full bg-[#f7f5f0] border border-[#252628]/50 px-3.5 py-2.5 font-serif-editorial text-lg text-[#252628] focus:outline-none focus:border-[#252628] disabled:opacity-60"

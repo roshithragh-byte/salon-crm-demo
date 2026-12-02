@@ -34,8 +34,14 @@ describe('Admin CRUD, Duplicate Validation & Google Calendar Sync', () => {
         customer: {
           findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
           create: jest.fn(),
+          update: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        },
+        loyaltyTransaction: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'lt-1' }),
         },
         staffService: { findMany: jest.fn().mockResolvedValue([]) },
+        $queryRaw: jest.fn().mockResolvedValue([{ pg_advisory_xact_lock: '' }]),
         $transaction: jest.fn((cb: any) => cb(prisma.client)),
       },
     };
@@ -201,7 +207,7 @@ describe('Admin CRUD, Duplicate Validation & Google Calendar Sync', () => {
     );
   });
 
-  it('deletes Google Calendar event when admin cancels booking', async () => {
+  it('deletes Google Calendar event when admin cancels booking atomically inside a single transaction', async () => {
     prisma.client.appointment.findFirst.mockResolvedValueOnce({
       id: 'appt-1',
       salonId: 'salon-1',
@@ -209,6 +215,49 @@ describe('Admin CRUD, Duplicate Validation & Google Calendar Sync', () => {
     });
 
     await service.cancelBooking('hq', 'appt-1');
+    expect(prisma.client.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.client.appointment.update).toHaveBeenCalledWith({
+      where: { id: 'appt-1' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(notifications.scheduleEvent).toHaveBeenCalledTimes(1);
     expect(calendar.deleteEvent).toHaveBeenCalledWith('gcal-evt-1');
+  });
+
+  it('acquires PostgreSQL transactional advisory lock via $queryRaw during createBooking and updateBooking', async () => {
+    await service.createBooking('hq', {
+      serviceId: 'svc-1',
+      stylistId: 'staff-1',
+      startsAt: futureStart,
+      customerName: 'Lock Guest',
+      customerPhone: '9876543210',
+    });
+    expect(prisma.client.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.client.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ maxWait: 5000, timeout: 10000 }),
+    );
+  });
+
+  it('does NOT double-award loyalty points when completeBooking is called after EARN already exists', async () => {
+    prisma.client.appointment.findFirst.mockResolvedValueOnce({
+      id: 'appt-1',
+      salonId: 'salon-1',
+      customerId: 'cust-1',
+      customerName: 'Asha',
+      customerPhone: '+919876543210',
+      startsAt: new Date(futureStart),
+      endsAt: new Date('2027-12-10T07:00:00.000Z'),
+      status: 'CONFIRMED',
+      finalRevenue: 1000,
+      service: svc,
+      staff: { user: { firstName: 'Marcus', lastName: 'K' } },
+    });
+    prisma.client.loyaltyTransaction.findFirst.mockResolvedValueOnce({ id: 'existing-earn' });
+
+    await service.completeBooking('hq', 'appt-1');
+    expect(prisma.client.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.client.customer.update).not.toHaveBeenCalled();
+    expect(prisma.client.loyaltyTransaction.create).not.toHaveBeenCalled();
   });
 });

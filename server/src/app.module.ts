@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AppThrottlerGuard } from './common/app-throttler.guard';
 import { PrismaModule } from './prisma/prisma.module';
 import { AvailabilityModule } from './availability/availability.module';
 import { BookingsModule } from './bookings/bookings.module';
@@ -22,6 +25,12 @@ import { CalendarModule } from './calendar/calendar.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60_000,
+        limit: 60,
+      },
+    ]),
     PrismaModule,
     CalendarModule,
     AvailabilityModule,
@@ -39,6 +48,10 @@ import { CalendarModule } from './calendar/calendar.module';
     ReviewsModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: 'LOGGER', useValue: logger }],
+  providers: [
+    AppService,
+    { provide: 'LOGGER', useValue: logger },
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
+  ],
 })
 export class AppModule {}

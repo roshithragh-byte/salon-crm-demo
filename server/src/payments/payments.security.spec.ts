@@ -1,6 +1,13 @@
 import { PaymentsService } from './payments.service';
 import { BookingsService } from '../bookings/bookings.service';
-import { UnauthorizedException, ConflictException, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  UnauthorizedException,
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  NotImplementedException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 
 describe('Phase 2 — P0 Payment Security & Transaction Integrity Matrix', () => {
@@ -239,15 +246,24 @@ describe('Phase 2 — P0 Payment Security & Transaction Integrity Matrix', () =>
   });
 
   describe('3. Booking Idempotency & Slot Concurrency Protection', () => {
+    const futureSlot = new Date(Date.now() + 14 * 86_400_000);
+    futureSlot.setUTCHours(10, 0, 0, 0);
     const validBookingBody = {
       customerName: 'Aarav Sharma',
       customerPhone: '9876543210',
       customerEmail: 'aarav@example.com',
       serviceId: 'svc-haircut-uuid',
       stylistId: 'staff-1-uuid',
-      startsAt: '2027-10-15T10:00:00.000Z',
+      startsAt: futureSlot.toISOString(),
       notes: 'Standard cut',
     };
+
+    it('rejects mock createPaymentOrder with 501 NotImplementedException when ENABLE_MOCK_PAYMENTS is unset', async () => {
+      delete process.env.ENABLE_MOCK_PAYMENTS;
+      await expect(
+        paymentsService.createPaymentOrder('salon-hq-uuid', 'appt-uuid-1', 'pay_idem_1'),
+      ).rejects.toThrow(NotImplementedException);
+    });
 
     const mockSalon = { id: 'salon-hq-uuid', slug: 'hq' };
     const mockService = { id: 'svc-haircut-uuid', salonId: 'salon-hq-uuid', durationMinutes: 60, name: 'Haircut' };

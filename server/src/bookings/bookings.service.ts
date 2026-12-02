@@ -61,6 +61,12 @@ export class BookingsService {
     return parts.length > 0 ? parts.join(', ') : "Natural's Unisex Salon, Kottakkal";
   }
 
+  private async acquireTransactionLock(tx: any, lockKey: string): Promise<void> {
+    if (typeof tx?.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+    }
+  }
+
   private async checkBusinessHoursAndTimeOff(
     salon: any,
     staffId: string | null,
@@ -288,7 +294,14 @@ export class BookingsService {
           },
         });
       } catch (err: any) {
-        this.logger.warn(`Created calendar event ${calResult.eventId} but failed to save link: ${err?.message}`);
+        this.logger.error(
+          JSON.stringify({
+            event: 'ORPHAN_CALENDAR_EVENT_LINK_SAVE_FAILED',
+            bookingId: appointment.id,
+            orphanedCalendarEventId: calResult.eventId,
+            error: err?.message || String(err),
+          }),
+        );
       }
     }
 
@@ -424,8 +437,13 @@ export class BookingsService {
       }
     }
 
-    // Validate explicit status if passed by admin
-    let initialStatus: string = isWhatsapp || isAdminCall ? 'CONFIRMED' : 'PENDING';
+    // Validate explicit status if passed by admin.
+    // Pay-at-Salon (default when ENABLE_MOCK_PAYMENTS !== 'true') initializes WEB bookings as CONFIRMED
+    // so DB status, Google Calendar, Admin revenue, and customer confirmation UI remain consistent.
+    let initialStatus: string =
+      isWhatsapp || isAdminCall || process.env.ENABLE_MOCK_PAYMENTS !== 'true'
+        ? 'CONFIRMED'
+        : 'PENDING';
     if (isAdminCall && body.status) {
       const upper = String(body.status).toUpperCase();
       if (!VALID_STATUSES.includes(upper as any)) {
@@ -444,6 +462,9 @@ export class BookingsService {
         : null;
 
     const createdAppointment = await this.prisma.client.$transaction(async (tx) => {
+      // Serialize concurrent booking writes for this salon to prevent double-booking races under ReadCommitted
+      await this.acquireTransactionLock(tx, `booking:${salon.id}`);
+
       // 0. Find or create Customer CRM profile (checking normalized phone)
       let customer = await tx.customer.findUnique({
         where: { salonId_phoneNumber: { salonId: salon.id, phoneNumber: normalizedPhone } },
@@ -520,7 +541,7 @@ export class BookingsService {
       });
 
       return appointment;
-    });
+    }, { maxWait: 5000, timeout: 10000 });
 
     // 4. Sync to Google Calendar (for WEB & ADMIN, or WHATSAPP if eventId wasn't already supplied)
     const finalAppointment = await this.syncCalendarAfterCreate(
@@ -627,6 +648,7 @@ export class BookingsService {
     }
 
     const updated = await this.prisma.client.$transaction(async (tx) => {
+      await this.acquireTransactionLock(tx, `booking:${salon.id}`);
       let finalStaffId = requestedStylistId;
 
       if (!isBecomingCancelled) {
@@ -695,7 +717,7 @@ export class BookingsService {
       });
 
       return saved;
-    });
+    }, { maxWait: 5000, timeout: 10000 });
 
     // Sync changes with Google Calendar
     if (this.googleCalendar?.isAuthorized()) {
@@ -788,16 +810,18 @@ export class BookingsService {
 
     if (!appointment) throw new NotFoundException('Booking not found');
 
-    const updated = await this.prisma.client.appointment.update({
-      where: { id: bookingId },
-      data: { status: 'CANCELLED' },
-    });
+    const updated = await this.prisma.client.$transaction(async (tx) => {
+      const cancelled = await tx.appointment.update({
+        where: { id: bookingId },
+        data: { status: 'CANCELLED' },
+      });
 
-    await this.prisma.client.$transaction(async (tx) => {
       await this.notifications.scheduleEvent(tx, salon.id, 'BOOKING_CANCELLED', {
         appointmentId: bookingId,
       });
-    });
+
+      return cancelled;
+    }, { maxWait: 5000, timeout: 10000 });
 
     if (appointment.googleCalendarEventId && this.googleCalendar?.isAuthorized()) {
       await this.googleCalendar.deleteEvent(appointment.googleCalendarEventId);
@@ -821,38 +845,49 @@ export class BookingsService {
     if (appointment.status === 'COMPLETED') return { data: appointment };
 
     const result = await this.prisma.client.$transaction(async (tx) => {
+      await this.acquireTransactionLock(tx, `loyalty:${bookingId}`);
+
       const updated = await tx.appointment.update({
         where: { id: bookingId },
         data: { status: 'COMPLETED' },
       });
 
       if (appointment.customerId) {
-        const earnedPoints = Math.floor((appointment.finalRevenue || 0) * 0.10);
+        const alreadyAwarded =
+          typeof tx.loyaltyTransaction?.findFirst === 'function'
+            ? await tx.loyaltyTransaction.findFirst({
+                where: { bookingId: appointment.id, type: 'EARN' },
+              })
+            : null;
 
-        await tx.customer.update({
-          where: { id: appointment.customerId },
-          data: {
-            visitCount: { increment: 1 },
-            loyaltyPoints: { increment: earnedPoints },
-          },
-        });
+        if (!alreadyAwarded) {
+          const earnedPoints = Math.floor((appointment.finalRevenue || 0) * 0.10);
 
-        if (earnedPoints > 0) {
-          await tx.loyaltyTransaction.create({
+          await tx.customer.update({
+            where: { id: appointment.customerId },
             data: {
-              salonId: salon.id,
-              customerId: appointment.customerId,
-              bookingId: appointment.id,
-              type: 'EARN',
-              points: earnedPoints,
-              description: `Earned points from booking ${appointment.id}`,
+              visitCount: { increment: 1 },
+              loyaltyPoints: { increment: earnedPoints },
             },
           });
+
+          if (earnedPoints > 0) {
+            await tx.loyaltyTransaction.create({
+              data: {
+                salonId: salon.id,
+                customerId: appointment.customerId,
+                bookingId: appointment.id,
+                type: 'EARN',
+                points: earnedPoints,
+                description: `Earned points from booking ${appointment.id}`,
+              },
+            });
+          }
         }
       }
 
       return updated;
-    });
+    }, { maxWait: 5000, timeout: 10000 });
 
     if (appointment.googleCalendarEventId && this.googleCalendar?.isAuthorized()) {
       await this.googleCalendar.updateEvent(appointment.googleCalendarEventId, {

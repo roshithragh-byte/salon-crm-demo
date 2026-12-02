@@ -77,15 +77,22 @@ export class AnalyticsService {
       take: 3,
     });
 
-    const topServices = await Promise.all(
-      serviceCounts.map(async (sc) => {
-        const s = await this.prisma.client.service.findUnique({ where: { id: sc.serviceId } });
-        return {
-          name: s?.name || 'Unknown Service',
-          count: sc._count.id,
-        };
-      }),
+    const serviceIds = serviceCounts.map((sc) => sc.serviceId);
+    const servicesById = new Map(
+      serviceIds.length > 0
+        ? (
+            await this.prisma.client.service.findMany({
+              where: { id: { in: serviceIds } },
+              select: { id: true, name: true },
+            })
+          ).map((s) => [s.id, s.name])
+        : [],
     );
+
+    const topServices = serviceCounts.map((sc) => ({
+      name: servicesById.get(sc.serviceId) || 'Unknown Service',
+      count: sc._count.id,
+    }));
 
     return {
       data: {

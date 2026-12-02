@@ -41,18 +41,24 @@ describe('WhatsApp integration — bookings & busy', () => {
     controller = new BookingsController(service);
     busy = new BusyController(service);
   });
+  afterEach(() => { delete process.env.ENABLE_MOCK_PAYMENTS; });
   afterAll(() => { delete process.env.INTEGRATION_API_KEY; });
 
-  describe('web path unchanged', () => {
-    it('no source: PENDING, service duration, no key needed', async () => {
+  describe('web path (Pay-at-Salon + Payment-Gateway contract R4)', () => {
+    it('no source: CONFIRMED by default (Pay-at-Salon), service duration, no key needed', async () => {
       const res: any = await controller.createBooking('salon-1', { ...base }, undefined as any);
-      expect(res.data.status).toBe('PENDING');
+      expect(res.data.status).toBe('CONFIRMED');
       expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:00:00.000Z');
     });
     it("source 'WEB' behaves the same and ignores durationMinutes", async () => {
       const res: any = await controller.createBooking('salon-1', { ...base, source: 'WEB', durationMinutes: 15 }, undefined as any);
-      expect(res.data.status).toBe('PENDING');
+      expect(res.data.status).toBe('CONFIRMED');
       expect(res.data.endsAt.toISOString()).toBe('2027-12-01T06:00:00.000Z');
+    });
+    it('ENABLE_MOCK_PAYMENTS=true preserves PENDING initial status for payment-gateway webhook flow', async () => {
+      process.env.ENABLE_MOCK_PAYMENTS = 'true';
+      const res: any = await controller.createBooking('salon-1', { ...base, source: 'WEB' }, undefined as any);
+      expect(res.data.status).toBe('PENDING');
     });
     it('idempotent replay still returns existing', async () => {
       const existing = { id: 'x', salonId: 'salon-1', serviceId: 'svc-1', customerPhone: base.customerPhone, startsAt: new Date(base.startsAt) };

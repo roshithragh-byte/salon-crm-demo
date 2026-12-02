@@ -56,7 +56,13 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
   });
 
   const [isPending, startTransition] = useTransition();
-  const [result, setResult] = useState<{ success: boolean; message?: string } | null>(null);
+  const [result, setResult] = useState<{
+    success: boolean;
+    message?: string;
+    phone?: string;
+    email?: string;
+    bookingId?: string;
+  } | null>(null);
 
   const [services, setServices] = useState<Service[]>(initialServices);
   const [staff, setStaff] = useState<Staff[]>(initialStaff);
@@ -135,7 +141,14 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
 
     availableSlots.forEach(slot => {
       const date = new Date(slot.starts_at);
-      const hours = date.getHours();
+      const istHour =
+        Number(
+          new Intl.DateTimeFormat("en-US", {
+            hour: "numeric",
+            hour12: false,
+            timeZone: "Asia/Kolkata",
+          }).format(date)
+        ) % 24;
       const formatted = date.toLocaleTimeString("en-IN", {
         hour: "2-digit",
         minute: "2-digit",
@@ -143,9 +156,9 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
         timeZone: "Asia/Kolkata",
       });
 
-      if (hours < 13) {
+      if (istHour < 13) {
         morning.push({ starts_at: slot.starts_at, formatted });
-      } else if (hours < 17) {
+      } else if (istHour < 17) {
         afternoon.push({ starts_at: slot.starts_at, formatted });
       } else {
         evening.push({ starts_at: slot.starts_at, formatted });
@@ -179,10 +192,12 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
         );
         const bookingId = bookingJson.data.id;
 
-        // Initialize server-authoritative payment order
-        await BookingApi.initializePayment('hq', bookingId, `pay_${idempotencyKey}`);
-
-        setResult({ success: true });
+        setResult({
+          success: true,
+          bookingId,
+          phone: data.customerPhone,
+          email: data.customerEmail || undefined,
+        });
         reset();
       } catch (err: unknown) {
         console.error("Failed to create booking", err);
@@ -209,8 +224,8 @@ export function BookingForm({ initialServices = [], initialStaff = [] }: Booking
   }
 
   if (result?.success) {
-    const email = getValues('customerEmail');
-    const phone = getValues('customerPhone');
+    const email = result.email || getValues('customerEmail');
+    const phone = result.phone || getValues('customerPhone');
     return (
       <div className="flex flex-col items-center text-center py-10 px-4 gap-6 animate-in fade-in zoom-in duration-300">
         <div className="w-16 h-16 border border-[#252628] rounded-full flex items-center justify-center bg-white">

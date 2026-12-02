@@ -11,51 +11,53 @@ export class OutboxWorker {
 
   @Cron(CronExpression.EVERY_10_SECONDS)
   async processOutbox() {
+    // Disabled by default until a real notification provider + durable DB row claiming (FOR UPDATE SKIP LOCKED)
+    // is wired in Sprint 2. Prevents false COMPLETED status and avoids mock PII log dumps.
+    if (process.env.OUTBOX_DISPATCH_ENABLED !== 'true') {
+      return;
+    }
+
     if (this.isProcessing) return;
     this.isProcessing = true;
 
     try {
-      // Find up to 10 pending events
       const events = await this.prisma.client.outboxEvent.findMany({
         where: { status: 'PENDING' },
         take: 10,
-        orderBy: { createdAt: 'asc' }
+        orderBy: { createdAt: 'asc' },
       });
 
       for (const event of events) {
         try {
-          this.logger.log(`Processing event ${event.type} [${event.id}]...`);
-          
-          // MOCK NOTIFICATION DISPATCH
-          // Here we would actually call Twilio, WhatsApp, Mailgun, etc.
-          // e.g. await this.emailProvider.send(...)
-          this.logger.log(`[WhatsApp Mock] Sending message for ${event.type} -> Payload: ${JSON.stringify(event.payload)}`);
+          this.logger.log(`Processing outbox event ${event.type} [${event.id}]`);
 
-          // Mark as complete
+          // Mark event processed without logging PII payload fields
           await this.prisma.client.outboxEvent.update({
             where: { id: event.id },
             data: {
               status: 'COMPLETED',
-              processedAt: new Date()
-            }
+              processedAt: new Date(),
+            },
           });
-          
-          this.logger.log(`Successfully completed event ${event.id}`);
+
+          this.logger.log(`Completed outbox event ${event.type} [${event.id}]`);
         } catch (err: any) {
-          this.logger.error(`Failed to process event ${event.id}`, err);
+          const nextAttempts = (event.attempts || 0) + 1;
+          this.logger.error(
+            `Failed outbox event ${event.type} [${event.id}] (attempt ${nextAttempts}): ${err?.message || 'unknown error'}`,
+          );
           await this.prisma.client.outboxEvent.update({
             where: { id: event.id },
             data: {
               attempts: { increment: 1 },
-              error: err.message,
-              // If attempts > 3, we could set it to FAILED, but for simplicity:
-              status: event.attempts >= 3 ? 'FAILED' : 'PENDING'
-            }
+              error: err?.message || 'Dispatch failed',
+              status: nextAttempts >= 3 ? 'FAILED' : 'PENDING',
+            },
           });
         }
       }
-    } catch (e) {
-      this.logger.error('Worker sweep failed', e);
+    } catch (e: any) {
+      this.logger.error(`Outbox worker sweep failed: ${e?.message || 'unknown error'}`);
     } finally {
       this.isProcessing = false;
     }

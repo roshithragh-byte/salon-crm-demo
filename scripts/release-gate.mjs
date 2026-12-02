@@ -249,12 +249,20 @@ async function runReleaseGate() {
   // ---------------------------------------------------------------------------
   logStep(4, totalStages, 'Backend Security & Business Test Suite');
   try {
-    logInfo('Running Jest test suites: payments.security, auth.security, typesafe AI...');
+    logInfo('Running Jest test suites...');
     const testOutput = execSync('npm --prefix server test 2>&1', { encoding: 'utf8' });
-    if (!testOutput.includes('3 passed, 3 total') || !testOutput.includes('36 passed, 36 total')) {
-      logFail('Test suite did not achieve 36/36 passing results', testOutput);
+    const suitesMatch = testOutput.match(/Test Suites:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
+    const testsMatch = testOutput.match(/Tests:\s+(\d+)\s+passed,\s+(\d+)\s+total/);
+    if (
+      !suitesMatch ||
+      !testsMatch ||
+      suitesMatch[1] !== suitesMatch[2] ||
+      testsMatch[1] !== testsMatch[2] ||
+      Number(testsMatch[1]) === 0
+    ) {
+      logFail('Server Jest suite did not achieve 100% passing results', testOutput);
     }
-    logPass('Server security and business unit tests: 36/36 PASS (100%)');
+    logPass(`Server security and business unit tests: ${testsMatch[1]}/${testsMatch[2]} PASS (${suitesMatch[1]} suites, 100%)`);
   } catch (err) {
     logFail('Server test suite failed execution', err.stdout || err.message);
   }

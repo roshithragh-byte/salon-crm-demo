@@ -7,7 +7,20 @@ const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  const passwordHash = await argon2.hash('admin12345678');
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+    throw new Error(
+      'Refusing to run prisma/seed.ts in production. Set ALLOW_PROD_SEED=true only for intentional bootstrap.',
+    );
+  }
+
+  const rawPassword = process.env.SEED_DEFAULT_PASSWORD;
+  if (!rawPassword || rawPassword.length < 12) {
+    throw new Error(
+      'SEED_DEFAULT_PASSWORD environment variable (min 12 characters) is required to run seed.ts.',
+    );
+  }
+
+  const passwordHash = await argon2.hash(rawPassword);
   
   // 1. Create Salon
   const salon = await prisma.salon.upsert({
@@ -268,7 +281,7 @@ async function main() {
     });
   }
 
-  console.log('Seed completed. Admin User created: admin@salondebea.com / admin12345678');
+  console.log('Seed completed for salon hq (credentials sourced from SEED_DEFAULT_PASSWORD env; not logged).');
   console.log('Business hours: Mon-Fri 10:00-21:00, Sat-Sun 09:00-21:00 Asia/Kolkata');
 }
 

@@ -49,6 +49,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         CREATE INDEX IF NOT EXISTS "Appointment_salonId_customerPhone_startsAt_idx"
           ON "Appointment"("salonId", "customerPhone", "startsAt");
       `);
+      await this.$executeRawUnsafe(`
+        CREATE UNIQUE INDEX IF NOT EXISTS "LoyaltyTransaction_bookingId_earn_key"
+          ON "LoyaltyTransaction"("bookingId")
+          WHERE "type" = 'EARN' AND "bookingId" IS NOT NULL;
+      `);
     } catch (err: any) {
       console.warn('Startup Appointment DDL check skipped/handled:', err?.message || err);
     }

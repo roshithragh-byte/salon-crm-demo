@@ -11,6 +11,12 @@ describe('Booking Concurrency (e2e)', () => {
   const PORT = 3005;
 
   beforeAll(async () => {
+    if (process.env.NODE_ENV !== 'test' || process.env.ALLOW_DESTRUCTIVE_E2E !== 'true') {
+      throw new Error(
+        'Refusing to run destructive concurrency E2E test without NODE_ENV=test and ALLOW_DESTRUCTIVE_E2E=true against an isolated test database.',
+      );
+    }
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -39,7 +45,9 @@ describe('Booking Concurrency (e2e)', () => {
 
   it('MUST allow exactly 1 successful booking out of 50 concurrent requests for the same slot', async () => {
     const concurrentRequests = 50;
-    const targetTime = '2026-09-25T14:00:00.000Z'; 
+    const futureDay = new Date(Date.now() + 8 * 86_400_000);
+    futureDay.setUTCHours(6, 0, 0, 0); // 11:30 AM IST, within salon business hours
+    const targetTime = futureDay.toISOString();
 
     const promises = [];
     for (let i = 0; i < concurrentRequests; i++) {

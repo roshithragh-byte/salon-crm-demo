@@ -15,6 +15,43 @@ import { BookingApi } from "@/lib/api/services";
 export default function HomePage() {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [liveServices, setLiveServices] = useState<ServiceItem[]>(EDITORIAL_SERVICES);
+
+  // Hydrate homepage editorial service cards & modal prices from live PostgreSQL catalogue (fallback to static editorialData)
+  useEffect(() => {
+    let active = true;
+    BookingApi.getAvailableServices("hq")
+      .then((res) => {
+        const dbServices = Array.isArray(res?.data) ? res.data : [];
+        if (!active || dbServices.length === 0) return;
+
+        const byId = new Map<string, any>(dbServices.map((svc: any) => [svc.id, svc]));
+        const hydrated = EDITORIAL_SERVICES.map((item) => {
+          const matched = item.backendServiceId ? byId.get(item.backendServiceId) : undefined;
+          if (!matched) return item;
+          const activePrice = matched.offerPrice ?? matched.basePrice;
+          return {
+            ...item,
+            backendServiceId: matched.id,
+            price:
+              typeof activePrice === "number"
+                ? `₹${activePrice.toLocaleString("en-IN")}`
+                : item.price,
+            duration:
+              typeof matched.durationMinutes === "number"
+                ? `${matched.durationMinutes} mins`
+                : item.duration,
+          };
+        });
+        setLiveServices(hydrated);
+      })
+      .catch(() => {
+        // Graceful fallback to static EDITORIAL_SERVICES
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Reservation Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -36,12 +73,12 @@ export default function HomePage() {
 
   const displayedServices =
     activeCategory === "all"
-      ? EDITORIAL_SERVICES.slice(0, 6)
-      : EDITORIAL_SERVICES.filter((s) => s.category === activeCategory);
+      ? liveServices.slice(0, 6)
+      : liveServices.filter((s) => s.category === activeCategory);
 
   const selectedService =
-    EDITORIAL_SERVICES.find((s) => s.id === selectedServiceId) ||
-    EDITORIAL_SERVICES[0];
+    liveServices.find((s) => s.id === selectedServiceId) ||
+    liveServices[0];
 
   // Fetch available slots when modal is open and date/service change
   useEffect(() => {
@@ -59,6 +96,7 @@ export default function HomePage() {
             hour: "2-digit",
             minute: "2-digit",
             hour12: true,
+            timeZone: "Asia/Kolkata",
           });
           return { starts_at: s.starts_at, label: timeStr };
         });
@@ -106,7 +144,7 @@ export default function HomePage() {
       const startsAt =
         selectedStartsAt || `${selectedDate}T05:00:00.000Z`;
 
-      const bookingRes = await BookingApi.createBooking(
+      await BookingApi.createBooking(
         "hq",
         {
           customerName: customerName.trim(),
@@ -119,15 +157,6 @@ export default function HomePage() {
         },
         idempotencyKey
       );
-
-      const bookingId = bookingRes?.data?.id;
-      if (bookingId) {
-        try {
-          await BookingApi.initializePayment("hq", bookingId, `pay_${idempotencyKey}`);
-        } catch (payErr) {
-          console.warn("Payment initialization warning:", payErr);
-        }
-      }
 
       setBookingConfirmed(true);
     } catch (err: any) {
@@ -719,7 +748,7 @@ export default function HomePage() {
                       onChange={(e) => setSelectedServiceId(e.target.value)}
                       className="w-full bg-white/90 border border-[#252628]/60 px-3.5 py-2.5 font-serif-editorial text-lg focus:outline-none focus:border-[#252628]"
                     >
-                      {EDITORIAL_SERVICES.map((s) => (
+                      {liveServices.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.title} ({s.price})
                         </option>

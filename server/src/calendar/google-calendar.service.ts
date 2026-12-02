@@ -192,6 +192,7 @@ export class GoogleCalendarService {
     return google.calendar({
       version: 'v3',
       auth: this.serviceAccountAuth || this.oAuth2Client,
+      timeout: 5000,
     });
   }
 
@@ -229,6 +230,12 @@ export class GoogleCalendarService {
           { method: 'popup', minutes: 60 },
           { method: 'popup', minutes: 15 },
         ],
+      },
+      extendedProperties: {
+        private: {
+          crmBookingId: input.bookingId,
+          source: input.source || 'WEB',
+        },
       },
     };
   }

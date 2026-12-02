@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Param, Patch, Headers, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { BookingsService } from './bookings.service';
 import { JwtAuthGuard } from '../auth/jwt.auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -9,6 +10,7 @@ export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
   // Public customer booking endpoint (WEB) + key-guarded WHATSAPP sync endpoint
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
   @Post()
   async createBooking(
     @Param('salonId') salonId: string,

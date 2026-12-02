@@ -31,18 +31,21 @@ describe('Booking to Payment Flow (e2e)', () => {
     await app.close();
   });
 
-  it('1. Create a booking (status PENDING)', async () => {
+  it('1. Create a booking (status PENDING when ENABLE_MOCK_PAYMENTS=true, CONFIRMED otherwise)', async () => {
+    const futureDay = new Date(Date.now() + 7 * 86_400_000);
+    futureDay.setUTCHours(6, 0, 0, 0); // 11:30 AM IST, within salon business hours
     const res = await request(app.getHttpServer())
       .post(`/salons/${salonId}/bookings`)
       .send({
         customerName: 'Integration Tester',
         customerPhone: '9991112222',
         serviceId,
-        startsAt: '2026-09-20T10:00:00.000Z',
+        startsAt: futureDay.toISOString(),
       })
       .expect(201);
-      
-    expect(res.body.data.status).toBe('PENDING');
+
+    const expectedStatus = process.env.ENABLE_MOCK_PAYMENTS === 'true' ? 'PENDING' : 'CONFIRMED';
+    expect(res.body.data.status).toBe(expectedStatus);
     expect(res.body.data.id).toBeDefined();
     bookingId = res.body.data.id;
   });
